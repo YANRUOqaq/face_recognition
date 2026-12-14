@@ -5,6 +5,10 @@ engine_yunet.py —— [成员③] 深度学习人脸检测与识别引擎（YuN
   - 使用 OpenCV 4.10 原生 DNN 接口加载轻量 ONNX 模型，无需重型深度学习框架；
   - YuNet 一次推理输出人脸框 + 5 点关键点（同时供给 SFace 仿射对齐与模块④活体检测）；
   - SFace 提取 128 维深度特征，以 L2 归一化均值模板进行余弦相似度匹配。
+  - CLAHE 只用于 YuNet 检测，SFace 对齐与提特征始终用原图：这样录入建库和识别看到的特征口径一致，
+    不受网页 CLAHE 开关影响。LFW 标定（calibrate_sface.py，50 人库，5 个种子）显示：按网页实际流程，
+    修改后暗光下 0.363 阈值的陌生人误识率从 6.02% 降到 3.32%；检测和对齐都用 CLAHE 会把陌生人相似度
+    整体抬高（误识率高 6~9 个百分点）。详见 docs/m3-yunet-sface.md。
 """
 from typing import Dict, List, Optional, Tuple
 import cv2
@@ -21,7 +25,13 @@ from preprocess import apply_clahe_bgr
 
 
 class YuNetSFaceRecognizer:
-    def __init__(self):
+    def __init__(self, detect_width: int = 480):
+        # detect_width > 0 时，宽于它的画面先等比缩小再交给 YuNet 检测，坐标再换算回原图；
+        # SFace 对齐与提特征仍用原图。0 表示按原分辨率检测。
+        # 默认 480 的依据（exp_detect_width.py + calibrate_sface.py，LFW 贴入 640x480 画面，5 个种子）：
+        #   人脸小到 43 px（约 2 m）检出率仍 99.9%；85 px 时识别率、等错误率与原分辨率无可测差异；
+        #   本机 OpenCV 4.10 检测耗时 13.1 → 7.5 ms。320 更快（3.1 ms）但 2 m 处检出率降到 96.4%。
+        self.detect_width = detect_width
         self.yunet = None
         self.sface = None
         self.yunet_input_size = (0, 0)
@@ -78,15 +88,26 @@ class YuNetSFaceRecognizer:
             self.ready = False
 
     def detect_raw(self, img_bgr: np.ndarray) -> np.ndarray:
+        """返回 YuNet 原始结果 (N, 15)：x, y, w, h, 5 个关键点 (x, y)，置信度；坐标均为原图坐标。"""
         if self.yunet is None:
             return np.empty((0, 15), dtype=np.float32)
         h, w = img_bgr.shape[:2]
-        if self.yunet_input_size != (w, h):
-            self.yunet.setInputSize((w, h))
-            self.yunet_input_size = (w, h)
-        _, faces = self.yunet.detect(img_bgr)
+        det_img = img_bgr
+        if 0 < self.detect_width < w:
+            dw = self.detect_width
+            dh = max(1, round(h * dw / w))
+            det_img = cv2.resize(img_bgr, (dw, dh), interpolation=cv2.INTER_AREA)
+        dh, dw = det_img.shape[:2]
+        if self.yunet_input_size != (dw, dh):
+            self.yunet.setInputSize((dw, dh))
+            self.yunet_input_size = (dw, dh)
+        _, faces = self.yunet.detect(det_img)
         if faces is None:
             return np.empty((0, 15), dtype=np.float32)
+        if (dw, dh) != (w, h):
+            faces = faces.copy()
+            faces[:, 0:14:2] *= w / dw   # 所有 x 坐标与宽度
+            faces[:, 1:14:2] *= h / dh   # 所有 y 坐标与高度
         return faces
 
     @staticmethod
@@ -120,11 +141,10 @@ class YuNetSFaceRecognizer:
 
         bank: Dict[int, List[np.ndarray]] = {}
         for uid, img_bgr in samples:
-            img_in = apply_clahe_bgr(img_bgr) if use_clahe else img_bgr
-            faces = self.detect_raw(img_in)
+            faces = self.detect_raw(apply_clahe_bgr(img_bgr) if use_clahe else img_bgr)
             if len(faces) > 0:
                 best = faces[int(np.argmax(faces[:, 2] * faces[:, 3]))]
-                aligned = self.sface.alignCrop(img_in, best)
+                aligned = self.sface.alignCrop(img_bgr, best)
                 feat = np.asarray(self.sface.feature(aligned), dtype=np.float32).flatten().copy()
                 norm = float(np.linalg.norm(feat))
                 if norm > 1e-6:
@@ -154,10 +174,9 @@ class YuNetSFaceRecognizer:
         return len(self.embeddings)
 
     def recognize(self, frame_bgr: np.ndarray, id_to_name: Dict[int, str], use_clahe: bool, face_cls) -> list:
-        img_in = apply_clahe_bgr(frame_bgr) if use_clahe else frame_bgr
-        faces = self.detect_raw(img_in)
+        faces = self.detect_raw(apply_clahe_bgr(frame_bgr) if use_clahe else frame_bgr)
         results = []
-        fh, fw = img_in.shape[:2]
+        fh, fw = frame_bgr.shape[:2]
         cosine_flag = getattr(cv2, "FaceRecognizerSF_FR_COSINE", 0)
         embeddings_snapshot = dict(self.embeddings)
 
@@ -167,7 +186,7 @@ class YuNetSFaceRecognizer:
 
             res = face_cls(bbox=(x, y, w, h), landmarks=landmarks, raw_face=f)
             if self.ready and len(embeddings_snapshot) > 0 and len(id_to_name) > 0:
-                aligned = self.sface.alignCrop(img_in, f)
+                aligned = self.sface.alignCrop(frame_bgr, f)
                 feat = self.sface.feature(aligned)
                 best_uid, best_sim = None, -1.0
                 for uid, ref_vec in embeddings_snapshot.items():
