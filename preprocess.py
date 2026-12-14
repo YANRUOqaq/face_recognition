@@ -17,13 +17,22 @@ _CLAHE = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
 _FONT_CACHE = {}
 
 _FONT_CANDIDATES = [
+    # Linux 中文字体（树莓派 / Debian / Ubuntu）
     "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
     "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
     "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
     "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
-    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
+    # macOS 中文字体
+    "/System/Library/Fonts/PingFang.ttc",
+    "/System/Library/Fonts/STHeiti Medium.ttc",
+    "/System/Library/Fonts/Hiragino Sans GB.ttc",
+    # Windows 中文字体
     "C:/Windows/Fonts/msyh.ttc",
     "C:/Windows/Fonts/simhei.ttf",
+    # 兜底英文字体
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
 ]
 
 
@@ -104,7 +113,15 @@ def save_image_unicode(path: Path, img_bgr: np.ndarray) -> bool:
     return True
 
 
-def read_image_unicode(path: Path) -> np.ndarray:
-    """兼容中文路径的安全图像读取。"""
-    data = np.frombuffer(path.read_bytes(), dtype=np.uint8)
+def read_image_unicode(path: Path):
+    """兼容中文路径的安全图像读取，空文件或损坏文件返回 None。"""
+    if not path.exists():
+        return None
+    try:
+        raw = path.read_bytes()
+    except OSError:
+        return None
+    if not raw:
+        return None
+    data = np.frombuffer(raw, dtype=np.uint8)
     return cv2.imdecode(data, cv2.IMREAD_COLOR)

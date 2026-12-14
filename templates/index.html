@@ -6,174 +6,1070 @@
   <title>树莓派 5 智能人脸考勤与多算法对比终端</title>
   <style>
     :root {
-      --bg: #0f172a;
-      --card: #1e293b;
-      --border: #334155;
-      --text: #f1f5f9;
-      --muted: #94a3b8;
+      --bg-base: #070b14;
+      --bg-elevated: #0f1624;
+      --bg-card: rgba(17, 24, 39, 0.78);
+      --bg-subtle: rgba(15, 23, 42, 0.85);
+      --border: rgba(148, 163, 184, 0.14);
+      --border-strong: rgba(148, 163, 184, 0.26);
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
       --accent: #38bdf8;
-      --green: #22c55e;
+      --accent-strong: #0284c7;
+      --indigo: #6366f1;
+      --emerald: #10b981;
       --amber: #f59e0b;
-      --red: #ef4444;
+      --rose: #f43f5e;
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+      --shadow-card: 0 10px 30px -12px rgba(0, 0, 0, 0.65);
     }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      padding: 16px;
+
+    html, body {
+      min-height: 100%;
+      background-color: var(--bg-base);
+      background-image:
+        radial-gradient(ellipse 80% 50% at 15% -10%, rgba(56, 189, 248, 0.14), transparent 60%),
+        radial-gradient(ellipse 60% 45% at 88% 0%, rgba(99, 102, 241, 0.13), transparent 55%);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.5;
     }
-    header {
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
-      gap: 10px; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--border);
+
+    .app-shell {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 18px 20px 28px;
     }
-    header h1 { font-size: 1.2rem; color: #fff; }
-    .metrics { display: flex; flex-wrap: wrap; gap: 8px; }
-    .badge {
-      background: #0b1220; border: 1px solid var(--border); border-radius: 999px;
-      padding: 4px 12px; font-size: 0.82rem; color: var(--accent);
+
+    /* Top Header */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 14px 18px;
+      margin-bottom: 18px;
+      background: var(--bg-card);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-card);
     }
-    .grid { display: grid; grid-template-columns: 1.45fr 1fr; gap: 16px; }
-    @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #0ea5e9, #6366f1);
+      display: grid;
+      place-items: center;
+      color: #fff;
+      box-shadow: 0 0 24px rgba(56, 189, 248, 0.32);
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 1.08rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--text-primary);
+    }
+
+    .brand-sub {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      margin-top: 1px;
+    }
+
+    .live-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 10px var(--emerald);
+      animation: pulse 2s infinite;
+    }
+
+    .live-dot.warn { background: var(--amber); box-shadow: 0 0 10px var(--amber); }
+    .live-dot.err { background: var(--rose); box-shadow: 0 0 10px var(--rose); animation: none; }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .spin { animation: spin 0.9s linear infinite; }
+
+    /* Telemetry Pills */
+    .telemetry {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .metric-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(2, 6, 23, 0.68);
+      border: 1px solid var(--border);
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .metric-pill strong {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .metric-pill.temp-warn strong { color: var(--amber); }
+    .metric-pill.temp-hot strong { color: var(--rose); }
+    .metric-pill svg { color: var(--accent); flex-shrink: 0; }
+
+    /* Main Grid */
+    .layout-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.42fr) minmax(340px, 1fr);
+      gap: 18px;
+      align-items: start;
+    }
+
+    @media (max-width: 1024px) {
+      .layout-grid { grid-template-columns: 1fr; }
+    }
+
+    .col {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      min-width: 0;
+    }
+
+    /* Cards */
     .card {
-      background: var(--card); border: 1px solid var(--border);
-      border-radius: 12px; padding: 14px; margin-bottom: 14px;
+      background: var(--bg-card);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 16px 18px;
+      box-shadow: var(--shadow-card);
     }
-    .card h2 {
-      font-size: 0.96rem; margin-bottom: 10px; color: #e2e8f0;
-      display: flex; justify-content: space-between; align-items: center;
+
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
     }
-    .video-wrap {
-      width: 100%; border-radius: 10px; overflow: hidden; background: #000;
+
+    .card-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.94rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .card-title svg { color: var(--accent); }
+
+    .header-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: rgba(15, 23, 42, 0.9);
+      color: var(--text-primary);
+      font-size: 0.82rem;
+      font-weight: 500;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+
+    .btn:hover:not(:disabled) {
+      border-color: rgba(56, 189, 248, 0.55);
+      background: rgba(30, 41, 59, 0.95);
+      transform: translateY(-1px);
+    }
+
+    .btn:active:not(:disabled) { transform: translateY(0); }
+
+    .btn:disabled {
+      opacity: 0.52;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #0284c7, #4f46e5);
+      border-color: rgba(96, 165, 250, 0.45);
+      color: #fff;
+      box-shadow: 0 4px 16px -4px rgba(56, 189, 248, 0.45);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: linear-gradient(135deg, #0ea5e9, #6366f1);
+      border-color: rgba(125, 211, 252, 0.7);
+    }
+
+    .btn-danger {
+      background: rgba(136, 19, 55, 0.42);
+      border-color: rgba(244, 63, 94, 0.42);
+      color: #fecdd3;
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      background: rgba(190, 18, 60, 0.62);
+      border-color: rgba(251, 113, 133, 0.75);
+    }
+
+    .btn-sm { padding: 5px 10px; font-size: 0.77rem; }
+
+    /* Video Viewport */
+    .video-stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      background: #020617;
       border: 1px solid var(--border);
     }
-    .video-wrap img { width: 100%; display: block; }
-    .toast {
-      margin-top: 10px; padding: 8px 12px; border-radius: 8px;
-      background: #0b1220; border-left: 3px solid var(--accent);
-      font-size: 0.85rem; color: #cbd5e1;
+
+    .video-stage img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
     }
-    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-    button, a.btn {
-      cursor: pointer; border: 1px solid var(--border); border-radius: 8px;
-      background: #0f172a; color: var(--text); padding: 7px 12px;
-      font-size: 0.84rem; text-decoration: none; transition: 0.15s;
+
+    .video-overlay-top {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      display: flex;
+      gap: 6px;
+      pointer-events: none;
     }
-    button:hover, a.btn:hover { border-color: var(--accent); }
-    button.active { background: #0284c7; border-color: #38bdf8; color: #fff; font-weight: 600; }
-    button.primary { background: #2563eb; border-color: #60a5fa; color: #fff; }
-    button.danger { background: #7f1d1d; border-color: #ef4444; color: #fee2e2; }
-    .switch-row { display: flex; gap: 16px; margin-top: 10px; flex-wrap: wrap; font-size: 0.86rem; }
-    .switch-row label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
-    input[type="text"] {
-      flex: 1; min-width: 140px; padding: 7px 10px; border-radius: 8px;
-      border: 1px solid var(--border); background: #0b1220; color: #fff; font-size: 0.86rem;
+
+    .overlay-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(2, 6, 23, 0.72);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: #e2e8f0;
     }
-    .progress {
-      height: 8px; background: #0b1220; border-radius: 99px; overflow: hidden; margin-top: 8px;
+
+    .status-banner {
+      margin-top: 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 13px;
+      border-radius: var(--radius-md);
+      background: rgba(2, 6, 23, 0.62);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      font-size: 0.83rem;
+      color: #cbd5e1;
+      min-height: 42px;
     }
-    .progress-bar { height: 100%; width: 0%; background: var(--green); transition: width 0.2s; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin-top: 6px; }
-    th, td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: left; }
-    th { color: var(--muted); font-weight: 600; }
+
+    /* Algorithm Cards */
+    .algo-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    @media (max-width: 520px) {
+      .algo-grid { grid-template-columns: 1fr; }
+    }
+
+    .algo-card {
+      position: relative;
+      text-align: left;
+      padding: 12px 13px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: rgba(2, 6, 23, 0.56);
+      color: var(--text-primary);
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .algo-card:hover {
+      border-color: rgba(56, 189, 248, 0.42);
+      background: rgba(15, 23, 42, 0.88);
+    }
+
+    .algo-card.active {
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.2), rgba(99, 102, 241, 0.18));
+      border-color: rgba(56, 189, 248, 0.75);
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25) inset;
+    }
+
+    .algo-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+
+    .algo-name { font-size: 0.87rem; font-weight: 600; }
+    .algo-desc { font-size: 0.75rem; color: var(--text-secondary); }
+
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 0.68rem;
+      font-weight: 600;
+      border: 1px solid transparent;
+    }
+
+    .tag-blue { background: rgba(56, 189, 248, 0.15); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.3); }
+    .tag-emerald { background: rgba(16, 185, 129, 0.15); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.3); }
+    .tag-amber { background: rgba(245, 158, 11, 0.15); color: #fcd34d; border-color: rgba(245, 158, 11, 0.3); }
+    .tag-muted { background: rgba(148, 163, 184, 0.12); color: #94a3b8; border-color: rgba(148, 163, 184, 0.2); }
+
+    /* Modern Toggle Switches */
+    .switch-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .switch-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      background: rgba(2, 6, 23, 0.46);
+      border: 1px solid var(--border);
+      cursor: pointer;
+    }
+
+    .switch-meta { display: flex; flex-direction: column; }
+    .switch-title { font-size: 0.84rem; font-weight: 500; color: var(--text-primary); }
+    .switch-sub { font-size: 0.73rem; color: var(--text-muted); }
+
+    .toggle {
+      position: relative;
+      width: 42px;
+      height: 24px;
+      flex-shrink: 0;
+    }
+
+    .toggle input { opacity: 0; width: 0; height: 0; }
+
+    .toggle-track {
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      background: #1e293b;
+      border: 1px solid var(--border-strong);
+      transition: 0.2s ease;
+    }
+
+    .toggle-track::before {
+      content: "";
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      left: 2px;
+      top: 2px;
+      border-radius: 50%;
+      background: #cbd5e1;
+      transition: 0.2s ease;
+    }
+
+    .toggle input:checked + .toggle-track {
+      background: linear-gradient(135deg, #0ea5e9, #6366f1);
+      border-color: transparent;
+    }
+
+    .toggle input:checked + .toggle-track::before {
+      transform: translateX(18px);
+      background: #fff;
+    }
+
+    .callout-warn {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: rgba(245, 158, 11, 0.1);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      font-size: 0.78rem;
+      color: #fde68a;
+      display: none;
+    }
+
+    .callout-warn code {
+      background: rgba(0, 0, 0, 0.35);
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .model-readiness {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      font-size: 0.75rem;
+    }
+
+    /* Enrollment */
+    .enroll-form {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .text-input {
+      flex: 1;
+      min-width: 150px;
+      padding: 8px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: rgba(2, 6, 23, 0.78);
+      color: var(--text-primary);
+      font-size: 0.85rem;
+      outline: none;
+      transition: border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    .text-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.15);
+    }
+
+    .text-input::placeholder { color: var(--text-muted); }
+
+    .enroll-progress-card {
+      display: none;
+      margin-top: 12px;
+      padding: 11px 12px;
+      border-radius: var(--radius-md);
+      background: rgba(14, 165, 233, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+
+    .enroll-progress-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.82rem;
+      margin-bottom: 8px;
+    }
+
+    .progress-track {
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(2, 6, 23, 0.85);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #0ea5e9, #10b981);
+      transition: width 0.22s ease;
+    }
+
+    .users-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
     .user-chip {
-      display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
-      background: #0b1220; border: 1px solid var(--border); border-radius: 99px; font-size: 0.8rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 8px 5px 6px;
+      border-radius: 999px;
+      background: rgba(2, 6, 23, 0.65);
+      border: 1px solid var(--border);
+      font-size: 0.8rem;
     }
-    .user-chip button { padding: 1px 6px; font-size: 0.72rem; border-radius: 99px; }
-    .strangers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
-    .strangers img { width: 100%; border-radius: 6px; border: 1px solid var(--border); }
+
+    .user-avatar {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #0284c7, #6366f1);
+      color: #fff;
+      font-size: 0.72rem;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+    }
+
+    .user-samples {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .chip-del {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(148, 163, 184, 0.14);
+      color: var(--text-secondary);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      font-size: 0.85rem;
+      line-height: 1;
+      transition: all 0.15s ease;
+    }
+
+    .chip-del:hover {
+      background: rgba(244, 63, 94, 0.28);
+      color: #fecdd3;
+    }
+
+    /* Attendance Table */
+    .table-wrap {
+      max-height: 290px;
+      overflow-y: auto;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: rgba(2, 6, 23, 0.45);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.79rem;
+    }
+
+    thead th {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      background: #0d1424;
+      color: var(--text-secondary);
+      font-weight: 600;
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    tbody td {
+      padding: 8px 10px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+      color: #e2e8f0;
+      vertical-align: middle;
+    }
+
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:hover td { background: rgba(56, 189, 248, 0.05); }
+
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
+
+    /* Strangers Gallery */
+    .strangers-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    @media (max-width: 560px) {
+      .strangers-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    .stranger-tile {
+      position: relative;
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #020617;
+      cursor: pointer;
+      aspect-ratio: 4 / 3;
+      transition: transform 0.16s ease, border-color 0.16s ease;
+    }
+
+    .stranger-tile:hover {
+      transform: translateY(-2px);
+      border-color: rgba(244, 63, 94, 0.55);
+    }
+
+    .stranger-tile img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .stranger-caption {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 4px 7px;
+      font-size: 0.68rem;
+      color: #f8fafc;
+      background: linear-gradient(transparent, rgba(2, 6, 23, 0.9));
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .empty-state {
+      grid-column: 1 / -1;
+      padding: 20px 12px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.82rem;
+    }
+
+    /* Custom Modal & Lightbox */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(2, 6, 23, 0.76);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal-box {
+      width: 100%;
+      max-width: 420px;
+      background: #111827;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+    }
+
+    .modal-title { font-size: 1rem; font-weight: 600; margin-bottom: 8px; }
+    .modal-desc { font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 18px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
+
+    .lightbox-box {
+      max-width: 760px;
+      width: 100%;
+      background: #0b1120;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8);
+    }
+
+    .lightbox-box img { width: 100%; display: block; max-height: 75vh; object-fit: contain; background: #000; }
+    .lightbox-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-top: 1px solid var(--border);
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+    }
+
+    /* Floating Toast */
+    .toast-stack {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 120;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .float-toast {
+      padding: 10px 14px;
+      border-radius: var(--radius-md);
+      background: rgba(15, 23, 42, 0.96);
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
+      font-size: 0.83rem;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+      max-width: 340px;
+      animation: fadeSlide 0.2s ease;
+    }
+
+    .float-toast.ok { border-left: 3px solid var(--emerald); }
+    .float-toast.err { border-left: 3px solid var(--rose); }
+    .float-toast.info { border-left: 3px solid var(--accent); }
+
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
   </style>
 </head>
 <body>
-  <header>
-    <h1>📷 树莓派 5 智能人脸考勤与多算法对比终端</h1>
-    <div class="metrics">
-      <span class="badge" id="m-backend">后端: 加载中</span>
-      <span class="badge" id="m-fps">FPS: --</span>
-      <span class="badge" id="m-ms">推理: -- ms</span>
-      <span class="badge" id="m-temp">CPU: -- ℃</span>
-    </div>
-  </header>
-
-  <div class="grid">
-    <div>
-      <div class="card">
-        <h2>
-          <span>实时监控画面</span>
-          <button onclick="takeSnapshot()">📸 保存报告截图</button>
-        </h2>
-        <div class="video-wrap">
-          <img src="/video_feed" alt="实时视频流" />
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/>
+            <path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/>
+            <circle cx="12" cy="10" r="3"/><path d="M8 17c1.2-2 6.8-2 8 0"/>
+          </svg>
         </div>
-        <div class="toast" id="toast">系统初始化中...</div>
-      </div>
-
-      <div class="card">
-        <h2>
-          <span>陌生人自动抓拍留档</span>
-          <span style="font-size:0.78rem;color:#94a3b8;">最近 6 张</span>
-        </h2>
-        <div class="strangers" id="strangers-box">
-          <span style="color:#64748b;font-size:0.82rem;">暂无陌生人抓拍记录</span>
-        </div>
-      </div>
-    </div>
-
-    <div>
-      <div class="card">
-        <h2>⚡ 算法热切换与对比控制</h2>
-        <div class="btn-row">
-          <button id="btn-haar" onclick="setAlgo('haar_lbph')">传统算法：Haar + LBPH</button>
-          <button id="btn-yunet" onclick="setAlgo('yunet_sface')">深度学习：YuNet + SFace</button>
-        </div>
-        <div class="switch-row">
-          <label><input type="checkbox" id="chk-clahe" onchange="toggleOpt()" /> 开启 CLAHE 光照增强</label>
-          <label><input type="checkbox" id="chk-liveness" onchange="toggleOpt()" /> 开启活体防照片作弊</label>
-        </div>
-        <div id="dnn-hint" style="margin-top:8px;font-size:0.78rem;color:#f59e0b;display:none;">
-          提示：尚未检测到 YuNet/SFace ONNX 模型，运行 <code>python3 download_models.py</code> 后即可启用深度学习模式。
-        </div>
-      </div>
-
-      <div class="card">
-        <h2>👤 在线人脸录入（同步训练双算法）</h2>
-        <div class="btn-row">
-          <input type="text" id="enroll-name" placeholder="输入姓名（如：田思倩 / 言若）" />
-          <button class="primary" onclick="startEnroll()">开始自动采集</button>
-          <button onclick="retrain()">🔄 重新训练</button>
-        </div>
-        <div id="enroll-box" style="display:none;margin-top:8px;">
-          <div style="display:flex;justify-content:space-between;font-size:0.82rem;">
-            <span id="enroll-text">采集中...</span>
-            <button onclick="cancelEnroll()" style="padding:2px 8px;font-size:0.75rem;">取消</button>
+        <div>
+          <div class="brand-title">树莓派 5 智能人脸考勤与多算法对比终端</div>
+          <div class="brand-sub">
+            <span class="live-dot" id="conn-dot"></span>
+            <span id="conn-text">实时视觉管道运行中</span>
+            <span>·</span>
+            <span id="m-backend">摄像头加载中...</span>
           </div>
-          <div class="progress"><div class="progress-bar" id="enroll-bar"></div></div>
         </div>
-        <div class="btn-row" id="users-box" style="margin-top:10px;"></div>
       </div>
 
-      <div class="card">
-        <h2>
-          <span>📋 实时考勤记录</span>
-          <span>
-            <a class="btn" href="/api/records/download">⬇️ 导出 CSV</a>
-            <button class="danger" onclick="clearRecords()">清空</button>
-          </span>
-        </h2>
-        <div style="max-height:260px;overflow-y:auto;">
-          <table>
-            <thead>
-              <tr><th>时间</th><th>姓名</th><th>算法</th><th>分数</th><th>活体</th></tr>
-            </thead>
-            <tbody id="records-body"></tbody>
-          </table>
+      <div class="telemetry">
+        <div class="metric-pill" title="推理帧率 / 摄像头采集帧率">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          <span>FPS</span>
+          <strong id="m-fps">--</strong>
         </div>
+        <div class="metric-pill" title="单帧算法推理耗时">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <span>推理</span>
+          <strong id="m-ms">-- ms</strong>
+        </div>
+        <div class="metric-pill" id="pill-temp" title="树莓派 SoC 实时温度">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>
+          <span>CPU</span>
+          <strong id="m-temp">-- ℃</strong>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main 2-Column Dashboard -->
+    <main class="layout-grid">
+      <!-- Left Column: Live Video & Strangers -->
+      <section class="col">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="15" height="14" rx="2"/><polygon points="23 7 17 12 23 17 23 7"/></svg>
+              <span>实时监控画面</span>
+            </div>
+            <div class="header-actions">
+              <button class="btn btn-sm" id="btn-reconnect" type="button" onclick="reconnectStream()">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                <span>重连画面</span>
+              </button>
+              <button class="btn btn-sm btn-primary" type="button" onclick="takeSnapshot()">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                <span>保存报告截图</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="video-stage">
+            <img id="video-img" src="/video_feed" alt="实时视频流" />
+            <div class="video-overlay-top">
+              <span class="overlay-chip" id="overlay-algo">引擎加载中</span>
+            </div>
+          </div>
+
+          <div class="status-banner" id="toast">系统初始化中...</div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              <span>陌生人自动抓拍留档</span>
+            </div>
+            <span class="tag tag-muted" id="stranger-count">最近 6 张</span>
+          </div>
+          <div class="strangers-grid" id="strangers-box">
+            <div class="empty-state">暂无陌生人抓拍记录</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: Controls, Enrollment & Records -->
+      <aside class="col">
+        <!-- Algorithm Controls -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              <span>算法热切换与视觉增强</span>
+            </div>
+          </div>
+
+          <div class="algo-grid">
+            <button class="algo-card" id="btn-haar" type="button" onclick="setAlgo('haar_lbph')">
+              <div class="algo-card-top">
+                <span class="algo-name">Haar + LBPH</span>
+                <span class="tag tag-muted">传统基线</span>
+              </div>
+              <div class="algo-desc">经典级联检测 + 局部二值模式直方图</div>
+            </button>
+
+            <button class="algo-card" id="btn-yunet" type="button" onclick="setAlgo('yunet_sface')">
+              <div class="algo-card-top">
+                <span class="algo-name">YuNet + SFace</span>
+                <span class="tag tag-blue">深度学习</span>
+              </div>
+              <div class="algo-desc">5 点关键点对齐 + 128 维余弦特征匹配</div>
+            </button>
+          </div>
+
+          <div class="switch-list">
+            <label class="switch-item">
+              <div class="switch-meta">
+                <span class="switch-title">CLAHE 自适应光照增强</span>
+                <span class="switch-sub">暗光 / 逆光环境下均衡亮度细节</span>
+              </div>
+              <span class="toggle">
+                <input type="checkbox" id="chk-clahe" onchange="toggleOpt()" />
+                <span class="toggle-track"></span>
+              </span>
+            </label>
+
+            <label class="switch-item">
+              <div class="switch-meta">
+                <span class="switch-title">双因子活体防照片作弊</span>
+                <span class="switch-sub">旋转不变 3D 鼻眼偏转比 + 眼部梯度眨眼校验</span>
+              </div>
+              <span class="toggle">
+                <input type="checkbox" id="chk-liveness" onchange="toggleOpt()" />
+                <span class="toggle-track"></span>
+              </span>
+            </label>
+          </div>
+
+          <div class="callout-warn" id="dnn-hint">
+            尚未检测到 YuNet / SFace 模型，请在终端运行 <code>python3 download_models.py</code> 后点击“YuNet + SFace”即可热加载启用。
+          </div>
+
+          <div class="model-readiness">
+            <span class="tag tag-muted" id="badge-lbph">LBPH: 检查中</span>
+            <span class="tag tag-muted" id="badge-sface">SFace: 检查中</span>
+            <span class="tag tag-amber" id="badge-training" style="display:none;">模型同步训练中...</span>
+          </div>
+        </div>
+
+        <!-- Online Enrollment -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+              <span>在线人脸录入与人员库</span>
+            </div>
+            <span class="tag tag-muted" id="user-count">0 人</span>
+          </div>
+
+          <form class="enroll-form" onsubmit="event.preventDefault(); startEnroll();">
+            <input class="text-input" type="text" id="enroll-name" maxlength="32" placeholder="输入姓名（按回车直接采集）" autocomplete="off" />
+            <button class="btn btn-primary" id="btn-enroll" type="submit">开始采集</button>
+            <button class="btn" id="btn-retrain" type="button" onclick="retrain()">
+              <svg id="icon-retrain" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+              <span id="label-retrain">重训模型</span>
+            </button>
+          </form>
+
+          <div class="enroll-progress-card" id="enroll-box">
+            <div class="enroll-progress-head">
+              <span id="enroll-text">采集中...</span>
+              <button class="btn btn-sm btn-danger" type="button" onclick="cancelEnroll()">取消采集</button>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="enroll-bar"></div>
+            </div>
+          </div>
+
+          <div class="users-list" id="users-box"></div>
+        </div>
+
+        <!-- Attendance Log -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+              <span>实时考勤记录</span>
+            </div>
+            <div class="header-actions">
+              <a class="btn btn-sm" href="/api/records/download">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span>导出 CSV</span>
+              </a>
+              <button class="btn btn-sm btn-danger" type="button" onclick="confirmClearRecords()">清空</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>时间</th>
+                  <th>姓名</th>
+                  <th>算法</th>
+                  <th>分数</th>
+                  <th>活体状态</th>
+                </tr>
+              </thead>
+              <tbody id="records-body">
+                <tr><td colspan="5" class="empty-state">暂无考勤打卡记录</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Confirm Modal -->
+  <div class="modal-backdrop" id="confirm-modal" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <div class="modal-title" id="confirm-title">确认操作</div>
+      <div class="modal-desc" id="confirm-desc"></div>
+      <div class="modal-actions">
+        <button class="btn" type="button" onclick="closeConfirm()">取消</button>
+        <button class="btn btn-danger" id="confirm-ok" type="button">确认</button>
       </div>
     </div>
   </div>
 
+  <!-- Stranger Image Lightbox -->
+  <div class="modal-backdrop" id="lightbox-modal" role="dialog" aria-modal="true" onclick="closeLightbox(event)">
+    <div class="lightbox-box" onclick="event.stopPropagation()">
+      <img id="lightbox-img" src="" alt="陌生人抓拍预览" />
+      <div class="lightbox-bar">
+        <span class="mono" id="lightbox-name"></span>
+        <button class="btn btn-sm" type="button" onclick="closeLightbox()">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Notifications -->
+  <div class="toast-stack" id="toast-stack"></div>
+
   <script>
+    let lastUsersKey = null;
+    let lastRecordsKey = null;
+    let lastStrangersKey = null;
+    let pendingConfirmAction = null;
+
+    function notify(msg, type = "info") {
+      if (!msg) return;
+      const stack = document.getElementById("toast-stack");
+      const el = document.createElement("div");
+      el.className = `float-toast ${type}`;
+      el.textContent = msg;
+      stack.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = "0";
+        el.style.transition = "opacity 0.25s ease";
+        setTimeout(() => el.remove(), 260);
+      }, 3200);
+    }
+
+    function openConfirm(title, desc, onConfirm) {
+      document.getElementById("confirm-title").textContent = title;
+      document.getElementById("confirm-desc").textContent = desc;
+      pendingConfirmAction = onConfirm;
+      document.getElementById("confirm-modal").classList.add("open");
+    }
+
+    function closeConfirm() {
+      pendingConfirmAction = null;
+      document.getElementById("confirm-modal").classList.remove("open");
+    }
+
+    document.getElementById("confirm-ok").addEventListener("click", async () => {
+      const fn = pendingConfirmAction;
+      closeConfirm();
+      if (fn) await fn();
+    });
+
+    function openLightbox(filename) {
+      document.getElementById("lightbox-img").src = `/strangers/${encodeURIComponent(filename)}`;
+      document.getElementById("lightbox-name").textContent = filename;
+      document.getElementById("lightbox-modal").classList.add("open");
+    }
+
+    function closeLightbox() {
+      document.getElementById("lightbox-modal").classList.remove("open");
+      document.getElementById("lightbox-img").src = "";
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        closeConfirm();
+        closeLightbox();
+      }
+    });
+
     async function postJSON(url, body = {}) {
       const res = await fetch(url, {
         method: "POST",
@@ -182,83 +1078,317 @@
       });
       return res.json();
     }
+
+    function reconnectStream() {
+      const img = document.getElementById("video-img");
+      img.src = `/video_feed?t=${Date.now()}`;
+      notify("已重新连接视频流", "info");
+    }
+
     async function setAlgo(algo) {
-      const r = await postJSON("/api/settings", { algo });
-      if (!r.ok && r.msg) alert(r.msg);
+      try {
+        const r = await postJSON("/api/settings", { algo });
+        if (!r.ok && r.msg) notify(r.msg, "err");
+        else notify(`已切换至 ${algo === "yunet_sface" ? "YuNet + SFace" : "Haar + LBPH"}`, "ok");
+      } catch (e) {
+        notify("网络请求失败", "err");
+      }
       refreshStatus();
     }
+
     async function toggleOpt() {
-      await postJSON("/api/settings", {
-        use_clahe: document.getElementById("chk-clahe").checked,
-        use_liveness: document.getElementById("chk-liveness").checked,
-      });
+      try {
+        await postJSON("/api/settings", {
+          use_clahe: document.getElementById("chk-clahe").checked,
+          use_liveness: document.getElementById("chk-liveness").checked,
+        });
+      } catch (e) {
+        notify("更新设置失败", "err");
+      }
       refreshStatus();
     }
+
     async function startEnroll() {
-      const name = document.getElementById("enroll-name").value.trim();
-      if (!name) return alert("请先输入姓名！");
-      const r = await postJSON("/api/enroll/start", { name });
-      if (!r.ok && r.msg) alert(r.msg);
-      document.getElementById("enroll-name").value = "";
+      const input = document.getElementById("enroll-name");
+      const name = input.value.trim();
+      if (!name) {
+        notify("请先输入要录入的姓名", "err");
+        input.focus();
+        return;
+      }
+      try {
+        const r = await postJSON("/api/enroll/start", { name });
+        if (!r.ok) {
+          notify(r.msg || "无法开始采集", "err");
+        } else {
+          input.value = "";
+          notify(`开始为【${name}】自动采集人脸样本`, "ok");
+        }
+      } catch (e) {
+        notify("请求失败，请检查后端连接", "err");
+      }
       refreshStatus();
     }
-    async function cancelEnroll() { await postJSON("/api/enroll/cancel"); refreshStatus(); }
-    async function retrain() { await postJSON("/api/train"); refreshStatus(); }
-    async function takeSnapshot() { await postJSON("/api/snapshot"); refreshStatus(); }
-    async function clearRecords() {
-      if (confirm("确认清空当前考勤记录吗？")) {
-        await postJSON("/api/records/clear");
-        refreshStatus();
+
+    async function cancelEnroll() {
+      await postJSON("/api/enroll/cancel");
+      notify("已取消当前采集", "info");
+      refreshStatus();
+    }
+
+    async function retrain() {
+      try {
+        const r = await postJSON("/api/train");
+        if (!r.ok && r.msg) notify(r.msg, "err");
+        else notify("已在后台启动双算法模型训练", "info");
+      } catch (e) {
+        notify("启动训练失败", "err");
+      }
+      refreshStatus();
+    }
+
+    async function takeSnapshot() {
+      try {
+        const r = await postJSON("/api/snapshot");
+        if (r.ok) notify(`报告截图已保存: data/${r.filename}`, "ok");
+        else notify("当前暂无可保存的视频帧", "err");
+      } catch (e) {
+        notify("保存截图失败", "err");
+      }
+      refreshStatus();
+    }
+
+    function confirmClearRecords() {
+      openConfirm(
+        "清空考勤记录",
+        "确认清空当前所有考勤打卡记录吗？此操作不可撤销。",
+        async () => {
+          await postJSON("/api/records/clear");
+          notify("考勤记录已清空", "ok");
+          refreshStatus();
+        }
+      );
+    }
+
+    function confirmDeleteUser(uid, name) {
+      openConfirm(
+        "删除已注册人员",
+        `确认删除【${name}】及其全部人脸样本并重新训练模型吗？`,
+        async () => {
+          const res = await fetch(`/api/users/${uid}`, { method: "DELETE" });
+          const r = await res.json();
+          if (!r.ok && r.msg) notify(r.msg, "err");
+          else notify(`已删除【${name}】，正在刷新模型库`, "ok");
+          refreshStatus();
+        }
+      );
+    }
+
+    function renderUsers(users) {
+      const key = JSON.stringify(users);
+      if (key === lastUsersKey) return;
+      lastUsersKey = key;
+
+      document.getElementById("user-count").textContent = `${users.length} 人`;
+      const ubox = document.getElementById("users-box");
+      ubox.replaceChildren();
+
+      if (!users.length) {
+        const empty = document.createElement("span");
+        empty.style.cssText = "color:#64748b;font-size:0.8rem;";
+        empty.textContent = "尚未录入任何人员，请在上方输入姓名开始采集。";
+        ubox.appendChild(empty);
+        return;
+      }
+
+      for (const u of users) {
+        const chip = document.createElement("span");
+        chip.className = "user-chip";
+
+        const avatar = document.createElement("span");
+        avatar.className = "user-avatar";
+        avatar.textContent = (u.name || "?").slice(0, 1).toUpperCase();
+
+        const nameEl = document.createElement("span");
+        nameEl.textContent = u.name;
+
+        const cntEl = document.createElement("span");
+        cntEl.className = "user-samples";
+        cntEl.textContent = `${u.samples}张`;
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "chip-del";
+        delBtn.title = `删除 ${u.name}`;
+        delBtn.textContent = "×";
+        delBtn.addEventListener("click", () => confirmDeleteUser(u.id, u.name));
+
+        chip.append(avatar, nameEl, cntEl, delBtn);
+        ubox.appendChild(chip);
       }
     }
-    async function deleteUser(uid, name) {
-      if (confirm(`确认删除已注册用户【${name}】及其样本吗？`)) {
-        await fetch(`/api/users/${uid}`, { method: "DELETE" });
-        refreshStatus();
+
+    function renderRecords(records) {
+      const key = JSON.stringify(records);
+      if (key === lastRecordsKey) return;
+      lastRecordsKey = key;
+
+      const tbody = document.getElementById("records-body");
+      tbody.replaceChildren();
+
+      if (!records.length) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 5;
+        td.className = "empty-state";
+        td.textContent = "暂无考勤打卡记录";
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+        return;
+      }
+
+      for (const r of records) {
+        const tr = document.createElement("tr");
+
+        const tdTime = document.createElement("td");
+        tdTime.className = "mono";
+        const fullTs = r["时间"] || "";
+        tdTime.textContent = fullTs.length >= 16 ? fullTs.slice(5) : fullTs;
+        tdTime.title = fullTs;
+
+        const tdName = document.createElement("td");
+        const strong = document.createElement("strong");
+        strong.textContent = r["姓名"] || "";
+        tdName.appendChild(strong);
+
+        const tdAlgo = document.createElement("td");
+        const algoTag = document.createElement("span");
+        const algoVal = r["算法模式"] || "";
+        algoTag.className = algoVal.includes("YuNet") ? "tag tag-blue" : "tag tag-muted";
+        algoTag.textContent = algoVal;
+        tdAlgo.appendChild(algoTag);
+
+        const tdScore = document.createElement("td");
+        tdScore.className = "mono";
+        tdScore.textContent = r["识别分数"] || "";
+
+        const tdLv = document.createElement("td");
+        const lvTag = document.createElement("span");
+        const lvVal = r["活体状态"] || "";
+        lvTag.className = lvVal.includes("通过") ? "tag tag-emerald" : "tag tag-muted";
+        lvTag.textContent = lvVal;
+        tdLv.appendChild(lvTag);
+
+        tr.append(tdTime, tdName, tdAlgo, tdScore, tdLv);
+        tbody.appendChild(tr);
       }
     }
+
+    function renderStrangers(strangers) {
+      const key = JSON.stringify(strangers);
+      if (key === lastStrangersKey) return;
+      lastStrangersKey = key;
+
+      document.getElementById("stranger-count").textContent =
+        strangers.length ? `已留档 ${strangers.length} 张` : "最近 6 张";
+
+      const sbox = document.getElementById("strangers-box");
+      sbox.replaceChildren();
+
+      if (!strangers.length) {
+        const empty = document.createElement("div");
+        empty.className = "empty-state";
+        empty.textContent = "暂无陌生人抓拍记录";
+        sbox.appendChild(empty);
+        return;
+      }
+
+      for (const fname of strangers) {
+        const tile = document.createElement("div");
+        tile.className = "stranger-tile";
+        tile.addEventListener("click", () => openLightbox(fname));
+
+        const img = document.createElement("img");
+        img.src = `/strangers/${encodeURIComponent(fname)}`;
+        img.alt = fname;
+        img.loading = "lazy";
+
+        const cap = document.createElement("div");
+        cap.className = "stranger-caption";
+        cap.textContent = fname.replace(/^stranger_/, "").replace(/\.jpg$/i, "");
+
+        tile.append(img, cap);
+        sbox.appendChild(tile);
+      }
+    }
+
     async function refreshStatus() {
+      const dot = document.getElementById("conn-dot");
+      const connText = document.getElementById("conn-text");
       try {
         const res = await fetch("/api/status");
+        if (!res.ok) throw new Error("HTTP " + res.status);
         const s = await res.json();
-        document.getElementById("m-backend").textContent = s.camera_backend;
-        document.getElementById("m-fps").textContent = `FPS: ${s.fps}`;
-        document.getElementById("m-ms").textContent = `推理: ${s.infer_ms} ms`;
-        document.getElementById("m-temp").textContent = `CPU: ${s.cpu_temp} ℃`;
-        document.getElementById("toast").textContent = s.toast;
-        document.getElementById("btn-haar").className = s.algo === "haar_lbph" ? "active" : "";
-        document.getElementById("btn-yunet").className = s.algo === "yunet_sface" ? "active" : "";
-        document.getElementById("chk-clahe").checked = s.use_clahe;
-        document.getElementById("chk-liveness").checked = s.use_liveness;
+
+        dot.className = s.training ? "live-dot warn" : "live-dot";
+        connText.textContent = s.training ? "后台模型训练中" : "实时视觉管道运行中";
+        document.getElementById("m-backend").textContent = s.camera_backend || "未知后端";
+        document.getElementById("m-fps").textContent =
+          s.capture_fps ? `${s.fps} / ${s.capture_fps}` : `${s.fps}`;
+        document.getElementById("m-ms").textContent = `${s.infer_ms} ms`;
+        document.getElementById("m-temp").textContent = `${s.cpu_temp} ℃`;
+
+        const pillTemp = document.getElementById("pill-temp");
+        pillTemp.className = "metric-pill" + (s.cpu_temp >= 80 ? " temp-hot" : s.cpu_temp >= 70 ? " temp-warn" : "");
+
+        document.getElementById("toast").textContent = s.toast || "";
+        document.getElementById("btn-haar").className = "algo-card" + (s.algo === "haar_lbph" ? " active" : "");
+        document.getElementById("btn-yunet").className = "algo-card" + (s.algo === "yunet_sface" ? " active" : "");
+        document.getElementById("overlay-algo").textContent =
+          s.algo === "yunet_sface" && s.dnn_available ? "YuNet + SFace (DL)" : "Haar + LBPH (传统)";
+
+        document.getElementById("chk-clahe").checked = !!s.use_clahe;
+        document.getElementById("chk-liveness").checked = !!s.use_liveness;
         document.getElementById("dnn-hint").style.display = s.dnn_available ? "none" : "block";
 
+        const bLbph = document.getElementById("badge-lbph");
+        bLbph.className = s.lbph_ready ? "tag tag-emerald" : "tag tag-muted";
+        bLbph.textContent = s.lbph_ready ? "LBPH 模型就绪" : "LBPH 未建库";
+
+        const bSface = document.getElementById("badge-sface");
+        bSface.className = s.sface_ready ? "tag tag-emerald" : "tag tag-muted";
+        bSface.textContent = s.sface_ready ? "SFace 特征库就绪" : "SFace 未建库";
+
+        document.getElementById("badge-training").style.display = s.training ? "inline-flex" : "none";
+
+        const btnRetrain = document.getElementById("btn-retrain");
+        const iconRetrain = document.getElementById("icon-retrain");
+        const labelRetrain = document.getElementById("label-retrain");
+        btnRetrain.disabled = !!(s.training || s.enroll.active);
+        document.getElementById("btn-enroll").disabled = !!(s.training || s.enroll.active);
+        iconRetrain.classList.toggle("spin", !!s.training);
+        labelRetrain.textContent = s.training ? "训练中..." : "重训模型";
+
         const ebox = document.getElementById("enroll-box");
-        if (s.enroll.active) {
+        if (s.enroll && s.enroll.active) {
           ebox.style.display = "block";
+          const pct = Math.min(100, Math.round((s.enroll.count * 100) / Math.max(1, s.enroll.target)));
           document.getElementById("enroll-text").textContent =
-            `正在采集【${s.enroll.name}】: ${s.enroll.count} / ${s.enroll.target}`;
-          document.getElementById("enroll-bar").style.width =
-            `${Math.min(100, (s.enroll.count * 100) / s.enroll.target)}%`;
+            `正在采集【${s.enroll.name}】：${s.enroll.count} / ${s.enroll.target} (${pct}%)`;
+          document.getElementById("enroll-bar").style.width = `${pct}%`;
         } else {
           ebox.style.display = "none";
         }
 
-        const ubox = document.getElementById("users-box");
-        ubox.innerHTML = s.users.length
-          ? s.users.map(u => `<span class="user-chip">${u.name} (${u.samples}张)<button onclick="deleteUser(${u.id},'${u.name}')">×</button></span>`).join("")
-          : `<span style="color:#64748b;font-size:0.8rem;">尚未录入任何人员，请在上方输入姓名采集。</span>`;
-
-        const tbody = document.getElementById("records-body");
-        tbody.innerHTML = s.records.length
-          ? s.records.map(r => `<tr><td>${(r["时间"]||"").slice(11)}</td><td><b>${r["姓名"]||""}</b></td><td>${r["算法模式"]||""}</td><td>${r["识别分数"]||""}</td><td>${r["活体状态"]||""}</td></tr>`).join("")
-          : `<tr><td colspan="5" style="color:#64748b;text-align:center;">暂无考勤打卡记录</td></tr>`;
-
-        const sbox = document.getElementById("strangers-box");
-        sbox.innerHTML = s.strangers.length
-          ? s.strangers.map(f => `<img src="/strangers/${encodeURIComponent(f)}" title="${f}" />`).join("")
-          : `<span style="color:#64748b;font-size:0.82rem;">暂无陌生人抓拍记录</span>`;
-      } catch (e) {}
+        renderUsers(s.users || []);
+        renderRecords(s.records || []);
+        renderStrangers(s.strangers || []);
+      } catch (e) {
+        dot.className = "live-dot err";
+        connText.textContent = "与服务断开连接";
+      }
     }
+
     refreshStatus();
     setInterval(refreshStatus, 1000);
   </script>

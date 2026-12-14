@@ -20,26 +20,33 @@ def simulate_low_light(img_bgr: np.ndarray, gamma: float = 2.4, brightness_scale
     return (inv * 255.0).astype(np.uint8)
 
 
-def load_dataset(registry: UserRegistry) -> Tuple[List[Tuple[int, np.ndarray]], List[Tuple[int, np.ndarray]]]:
-    """按 7:3 拆分训练集与独立测试集，避免数据泄漏。"""
+def load_dataset(
+    registry: UserRegistry, seed: int = 42
+) -> Tuple[List[Tuple[int, np.ndarray]], List[Tuple[int, np.ndarray]], int]:
+    """按固定随机种子分层 7:3 拆分训练集与独立测试集，避免时序姿态偏移与数据泄漏。"""
+    rng = np.random.default_rng(seed)
     train_set, test_set = [], []
+    valid_users = 0
     for uid in sorted(registry.id_to_name.keys()):
         udir = FACES_DIR / f"u{uid:03d}"
         if not udir.exists():
             continue
         paths = sorted(udir.glob("*.jpg"))
-        if len(paths) < 4:
+        imgs = []
+        for p in paths:
+            img = read_image_unicode(p)
+            if img is not None:
+                imgs.append(img)
+        if len(imgs) < 4:
             continue
-        split = max(1, int(len(paths) * 0.7))
-        for p in paths[:split]:
-            img = read_image_unicode(p)
-            if img is not None:
-                train_set.append((uid, img))
-        for p in paths[split:]:
-            img = read_image_unicode(p)
-            if img is not None:
-                test_set.append((uid, img))
-    return train_set, test_set
+        valid_users += 1
+        perm = rng.permutation(len(imgs))
+        split = max(1, int(len(imgs) * 0.7))
+        for idx in perm[:split]:
+            train_set.append((uid, imgs[int(idx)]))
+        for idx in perm[split:]:
+            test_set.append((uid, imgs[int(idx)]))
+    return train_set, test_set, valid_users
 
 
 def evaluate_config(
@@ -106,14 +113,18 @@ def plot_chart(rows: List[dict], out_png: Path):
         h = bar.get_height()
         ax1.text(bar.get_x() + bar.get_width() / 2, h + 1.5, f"{h:.1f}%", ha="center", va="bottom", fontsize=8)
 
-    b3 = ax2.bar(x, avg_ms, 0.45, color=["#64748b", "#0ea5e9", "#10b981"][:len(labels)])
+    palette = ["#64748b", "#0ea5e9", "#8b5cf6", "#10b981"]
+    bar_colors = [palette[i % len(palette)] for i in range(len(labels))]
+    b3 = ax2.bar(x, avg_ms, 0.45, color=bar_colors)
     ax2.set_title("Average Inference Latency per Frame (ms)")
     ax2.set_xticks(x)
     ax2.set_xticklabels(labels, fontsize=9)
+    max_ms = max(avg_ms) if avg_ms else 10.0
+    ax2.set_ylim(0, max(10.0, max_ms * 1.22))
     ax2.grid(axis="y", linestyle="--", alpha=0.4)
     for bar in b3:
         h = bar.get_height()
-        ax2.text(bar.get_x() + bar.get_width() / 2, h + 0.5, f"{h:.1f}ms", ha="center", va="bottom", fontsize=9)
+        ax2.text(bar.get_x() + bar.get_width() / 2, h + max_ms * 0.02, f"{h:.1f}ms", ha="center", va="bottom", fontsize=9)
 
     plt.tight_layout()
     plt.savefig(str(out_png))
@@ -125,27 +136,35 @@ def main():
     ensure_dirs()
     registry = UserRegistry()
     engine = DualFaceEngine(registry)
-    train_set, test_set = load_dataset(registry)
+    train_set, test_set, valid_users = load_dataset(registry)
 
     if len(test_set) == 0:
         print("❌ 样本不足！请先运行 app.py，在网页端至少录入 1~2 位同学的人脸样本后再运行本评测。")
         return
 
-    print(f"已加载数据: 训练集 {len(train_set)} 张, 独立测试集 {len(test_set)} 张 ({len(registry.id_to_name)} 人)")
-    engine.train_from_samples(train_set, persist=False)
+    if valid_users < 2:
+        print("⚠️ 当前有效用户数不足 2 人，识别准确率仅反映单人阈值通过率，建议至少录入 2 位以上同学以评测区分能力。")
+
+    print(f"已加载数据: 训练集 {len(train_set)} 张, 独立测试集 {len(test_set)} 张 (有效用户 {valid_users} 人)")
 
     configs = [
         ("Haar+LBPH\n(Baseline)", "haar_lbph", False),
         ("Haar+LBPH\n(+CLAHE)", "haar_lbph", True),
     ]
     if engine.dnn_available:
-        configs.append(("YuNet+SFace\n(DeepLearning)", "yunet_sface", True))
+        configs.append(("YuNet+SFace\n(Raw)", "yunet_sface", False))
+        configs.append(("YuNet+SFace\n(+CLAHE)", "yunet_sface", True))
     else:
         print("⚠️ 未检测到 YuNet/SFace ONNX 模型，本次仅评测前两种传统配置。")
 
     rows = []
     print("\n================ 多算法量化对比评测结果 ================")
     for label, algo, use_clahe in configs:
+        # 严格保证每种配置训练与测试预处理一致，避免分布错配
+        if algo == "haar_lbph":
+            engine.haar_engine.train_from_samples(train_set, persist=False, use_clahe=use_clahe)
+        else:
+            engine.yunet_engine.train_from_samples(train_set, persist=False, use_clahe=use_clahe)
         norm = evaluate_config(engine, test_set, algo=algo, use_clahe=use_clahe, low_light=False)
         dark = evaluate_config(engine, test_set, algo=algo, use_clahe=use_clahe, low_light=True)
         row = {
