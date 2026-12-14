@@ -1,0 +1,6 @@
+# PC 端本地调试依赖（树莓派 5 建议优先使用 apt 安装 python3-opencv 等系统包）
+opencv-contrib-python>=4.10.0
+flask>=3.0.0
+pillow>=10.0.0
+matplotlib>=3.8.0
+numpy>=1.26.0

@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>树莓派 5 智能人脸考勤与多算法对比终端</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+    }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 10px; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--border);
+    }
+    header h1 { font-size: 1.2rem; color: #fff; }
+    .metrics { display: flex; flex-wrap: wrap; gap: 8px; }
+    .badge {
+      background: #0b1220; border: 1px solid var(--border); border-radius: 999px;
+      padding: 4px 12px; font-size: 0.82rem; color: var(--accent);
+    }
+    .grid { display: grid; grid-template-columns: 1.45fr 1fr; gap: 16px; }
+    @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px; margin-bottom: 14px;
+    }
+    .card h2 {
+      font-size: 0.96rem; margin-bottom: 10px; color: #e2e8f0;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .video-wrap {
+      width: 100%; border-radius: 10px; overflow: hidden; background: #000;
+      border: 1px solid var(--border);
+    }
+    .video-wrap img { width: 100%; display: block; }
+    .toast {
+      margin-top: 10px; padding: 8px 12px; border-radius: 8px;
+      background: #0b1220; border-left: 3px solid var(--accent);
+      font-size: 0.85rem; color: #cbd5e1;
+    }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    button, a.btn {
+      cursor: pointer; border: 1px solid var(--border); border-radius: 8px;
+      background: #0f172a; color: var(--text); padding: 7px 12px;
+      font-size: 0.84rem; text-decoration: none; transition: 0.15s;
+    }
+    button:hover, a.btn:hover { border-color: var(--accent); }
+    button.active { background: #0284c7; border-color: #38bdf8; color: #fff; font-weight: 600; }
+    button.primary { background: #2563eb; border-color: #60a5fa; color: #fff; }
+    button.danger { background: #7f1d1d; border-color: #ef4444; color: #fee2e2; }
+    .switch-row { display: flex; gap: 16px; margin-top: 10px; flex-wrap: wrap; font-size: 0.86rem; }
+    .switch-row label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+    input[type="text"] {
+      flex: 1; min-width: 140px; padding: 7px 10px; border-radius: 8px;
+      border: 1px solid var(--border); background: #0b1220; color: #fff; font-size: 0.86rem;
+    }
+    .progress {
+      height: 8px; background: #0b1220; border-radius: 99px; overflow: hidden; margin-top: 8px;
+    }
+    .progress-bar { height: 100%; width: 0%; background: var(--green); transition: width 0.2s; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin-top: 6px; }
+    th, td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { color: var(--muted); font-weight: 600; }
+    .user-chip {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
+      background: #0b1220; border: 1px solid var(--border); border-radius: 99px; font-size: 0.8rem;
+    }
+    .user-chip button { padding: 1px 6px; font-size: 0.72rem; border-radius: 99px; }
+    .strangers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
+    .strangers img { width: 100%; border-radius: 6px; border: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>📷 树莓派 5 智能人脸考勤与多算法对比终端</h1>
+    <div class="metrics">
+      <span class="badge" id="m-backend">后端: 加载中</span>
+      <span class="badge" id="m-fps">FPS: --</span>
+      <span class="badge" id="m-ms">推理: -- ms</span>
+      <span class="badge" id="m-temp">CPU: -- ℃</span>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div>
+      <div class="card">
+        <h2>
+          <span>实时监控画面</span>
+          <button onclick="takeSnapshot()">📸 保存报告截图</button>
+        </h2>
+        <div class="video-wrap">
+          <img src="/video_feed" alt="实时视频流" />
+        </div>
+        <div class="toast" id="toast">系统初始化中...</div>
+      </div>
+
+      <div class="card">
+        <h2>
+          <span>陌生人自动抓拍留档</span>
+          <span style="font-size:0.78rem;color:#94a3b8;">最近 6 张</span>
+        </h2>
+        <div class="strangers" id="strangers-box">
+          <span style="color:#64748b;font-size:0.82rem;">暂无陌生人抓拍记录</span>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <h2>⚡ 算法热切换与对比控制</h2>
+        <div class="btn-row">
+          <button id="btn-haar" onclick="setAlgo('haar_lbph')">传统算法：Haar + LBPH</button>
+          <button id="btn-yunet" onclick="setAlgo('yunet_sface')">深度学习：YuNet + SFace</button>
+        </div>
+        <div class="switch-row">
+          <label><input type="checkbox" id="chk-clahe" onchange="toggleOpt()" /> 开启 CLAHE 光照增强</label>
+          <label><input type="checkbox" id="chk-liveness" onchange="toggleOpt()" /> 开启活体防照片作弊</label>
+        </div>
+        <div id="dnn-hint" style="margin-top:8px;font-size:0.78rem;color:#f59e0b;display:none;">
+          提示：尚未检测到 YuNet/SFace ONNX 模型，运行 <code>python3 download_models.py</code> 后即可启用深度学习模式。
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>👤 在线人脸录入（同步训练双算法）</h2>
+        <div class="btn-row">
+          <input type="text" id="enroll-name" placeholder="输入姓名（如：田思倩 / 言若）" />
+          <button class="primary" onclick="startEnroll()">开始自动采集</button>
+          <button onclick="retrain()">🔄 重新训练</button>
+        </div>
+        <div id="enroll-box" style="display:none;margin-top:8px;">
+          <div style="display:flex;justify-content:space-between;font-size:0.82rem;">
+            <span id="enroll-text">采集中...</span>
+            <button onclick="cancelEnroll()" style="padding:2px 8px;font-size:0.75rem;">取消</button>
+          </div>
+          <div class="progress"><div class="progress-bar" id="enroll-bar"></div></div>
+        </div>
+        <div class="btn-row" id="users-box" style="margin-top:10px;"></div>
+      </div>
+
+      <div class="card">
+        <h2>
+          <span>📋 实时考勤记录</span>
+          <span>
+            <a class="btn" href="/api/records/download">⬇️ 导出 CSV</a>
+            <button class="danger" onclick="clearRecords()">清空</button>
+          </span>
+        </h2>
+        <div style="max-height:260px;overflow-y:auto;">
+          <table>
+            <thead>
+              <tr><th>时间</th><th>姓名</th><th>算法</th><th>分数</th><th>活体</th></tr>
+            </thead>
+            <tbody id="records-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    async function postJSON(url, body = {}) {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      return res.json();
+    }
+    async function setAlgo(algo) {
+      const r = await postJSON("/api/settings", { algo });
+      if (!r.ok && r.msg) alert(r.msg);
+      refreshStatus();
+    }
+    async function toggleOpt() {
+      await postJSON("/api/settings", {
+        use_clahe: document.getElementById("chk-clahe").checked,
+        use_liveness: document.getElementById("chk-liveness").checked,
+      });
+      refreshStatus();
+    }
+    async function startEnroll() {
+      const name = document.getElementById("enroll-name").value.trim();
+      if (!name) return alert("请先输入姓名！");
+      const r = await postJSON("/api/enroll/start", { name });
+      if (!r.ok && r.msg) alert(r.msg);
+      document.getElementById("enroll-name").value = "";
+      refreshStatus();
+    }
+    async function cancelEnroll() { await postJSON("/api/enroll/cancel"); refreshStatus(); }
+    async function retrain() { await postJSON("/api/train"); refreshStatus(); }
+    async function takeSnapshot() { await postJSON("/api/snapshot"); refreshStatus(); }
+    async function clearRecords() {
+      if (confirm("确认清空当前考勤记录吗？")) {
+        await postJSON("/api/records/clear");
+        refreshStatus();
+      }
+    }
+    async function deleteUser(uid, name) {
+      if (confirm(`确认删除已注册用户【${name}】及其样本吗？`)) {
+        await fetch(`/api/users/${uid}`, { method: "DELETE" });
+        refreshStatus();
+      }
+    }
+    async function refreshStatus() {
+      try {
+        const res = await fetch("/api/status");
+        const s = await res.json();
+        document.getElementById("m-backend").textContent = s.camera_backend;
+        document.getElementById("m-fps").textContent = `FPS: ${s.fps}`;
+        document.getElementById("m-ms").textContent = `推理: ${s.infer_ms} ms`;
+        document.getElementById("m-temp").textContent = `CPU: ${s.cpu_temp} ℃`;
+        document.getElementById("toast").textContent = s.toast;
+        document.getElementById("btn-haar").className = s.algo === "haar_lbph" ? "active" : "";
+        document.getElementById("btn-yunet").className = s.algo === "yunet_sface" ? "active" : "";
+        document.getElementById("chk-clahe").checked = s.use_clahe;
+        document.getElementById("chk-liveness").checked = s.use_liveness;
+        document.getElementById("dnn-hint").style.display = s.dnn_available ? "none" : "block";
+
+        const ebox = document.getElementById("enroll-box");
+        if (s.enroll.active) {
+          ebox.style.display = "block";
+          document.getElementById("enroll-text").textContent =
+            `正在采集【${s.enroll.name}】: ${s.enroll.count} / ${s.enroll.target}`;
+          document.getElementById("enroll-bar").style.width =
+            `${Math.min(100, (s.enroll.count * 100) / s.enroll.target)}%`;
+        } else {
+          ebox.style.display = "none";
+        }
+
+        const ubox = document.getElementById("users-box");
+        ubox.innerHTML = s.users.length
+          ? s.users.map(u => `<span class="user-chip">${u.name} (${u.samples}张)<button onclick="deleteUser(${u.id},'${u.name}')">×</button></span>`).join("")
+          : `<span style="color:#64748b;font-size:0.8rem;">尚未录入任何人员，请在上方输入姓名采集。</span>`;
+
+        const tbody = document.getElementById("records-body");
+        tbody.innerHTML = s.records.length
+          ? s.records.map(r => `<tr><td>${(r["时间"]||"").slice(11)}</td><td><b>${r["姓名"]||""}</b></td><td>${r["算法模式"]||""}</td><td>${r["识别分数"]||""}</td><td>${r["活体状态"]||""}</td></tr>`).join("")
+          : `<tr><td colspan="5" style="color:#64748b;text-align:center;">暂无考勤打卡记录</td></tr>`;
+
+        const sbox = document.getElementById("strangers-box");
+        sbox.innerHTML = s.strangers.length
+          ? s.strangers.map(f => `<img src="/strangers/${encodeURIComponent(f)}" title="${f}" />`).join("")
+          : `<span style="color:#64748b;font-size:0.82rem;">暂无陌生人抓拍记录</span>`;
+      } catch (e) {}
+    }
+    refreshStatus();
+    setInterval(refreshStatus, 1000);
+  </script>
+</body>
+</html>

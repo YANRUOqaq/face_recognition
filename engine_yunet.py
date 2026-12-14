@@ -1,0 +1,168 @@
+# -*- coding: utf-8 -*-
+"""
+engine_yunet.py —— [成员③] 深度学习人脸检测与识别引擎（YuNet + SFace）
+说明：
+  - 使用 OpenCV 4.10 原生 DNN 接口加载轻量 ONNX 模型，无需重型深度学习框架；
+  - YuNet 一次推理输出人脸框 + 5 点关键点（同时供给 SFace 仿射对齐与模块④活体检测）；
+  - SFace 提取 128 维深度特征，以 L2 归一化均值模板进行余弦相似度匹配。
+"""
+from typing import Dict, List, Optional, Tuple
+import cv2
+import numpy as np
+
+from config import (
+    SFACE_COSINE_THRESHOLD,
+    SFACE_DB_PATH,
+    SFACE_MODEL_PATH,
+    YUNET_MODEL_PATH,
+    YUNET_SCORE_THRESHOLD,
+)
+from preprocess import apply_clahe_bgr
+
+
+class YuNetSFaceRecognizer:
+    def __init__(self):
+        self.yunet = None
+        self.sface = None
+        self.yunet_input_size = (0, 0)
+        self.embeddings: Dict[int, np.ndarray] = {}
+        self.ready = False
+        self.init_models()
+        self.load_db()
+
+    def init_models(self):
+        if YUNET_MODEL_PATH.exists():
+            try:
+                self.yunet = cv2.FaceDetectorYN.create(
+                    str(YUNET_MODEL_PATH), "", (320, 240), YUNET_SCORE_THRESHOLD, 0.3, 5000
+                )
+                print("[YuNet] 深度学习人脸检测模型加载成功。")
+            except Exception as exc:
+                print(f"[YuNet] 加载失败: {exc}")
+        else:
+            print(f"[YuNet] 尚未下载模型文件: {YUNET_MODEL_PATH}")
+
+        if SFACE_MODEL_PATH.exists():
+            try:
+                self.sface = cv2.FaceRecognizerSF.create(str(SFACE_MODEL_PATH), "")
+                print("[SFace] 深度学习人脸识别模型加载成功。")
+            except Exception as exc:
+                print(f"[SFace] 加载失败: {exc}")
+        else:
+            print(f"[SFace] 尚未下载模型文件: {SFACE_MODEL_PATH}")
+
+    def reload_if_needed(self):
+        if self.yunet is None or self.sface is None:
+            self.init_models()
+
+    @property
+    def available(self) -> bool:
+        return self.yunet is not None and self.sface is not None
+
+    def load_db(self):
+        self.embeddings = {}
+        if SFACE_DB_PATH.exists():
+            try:
+                data = np.load(str(SFACE_DB_PATH))
+                for key in data.files:
+                    uid = int(key.lstrip("u"))
+                    self.embeddings[uid] = data[key]
+                self.ready = len(self.embeddings) > 0
+            except Exception as exc:
+                print(f"[SFace DB] 加载失败: {exc}")
+                self.ready = False
+
+    def detect_raw(self, img_bgr: np.ndarray) -> np.ndarray:
+        if self.yunet is None:
+            return np.empty((0, 15), dtype=np.float32)
+        h, w = img_bgr.shape[:2]
+        if self.yunet_input_size != (w, h):
+            self.yunet.setInputSize((w, h))
+            self.yunet_input_size = (w, h)
+        _, faces = self.yunet.detect(img_bgr)
+        if faces is None:
+            return np.empty((0, 15), dtype=np.float32)
+        return faces
+
+    def detect_largest(self, frame_bgr: np.ndarray) -> Optional[Tuple[int, int, int, int]]:
+        faces = self.detect_raw(frame_bgr)
+        if len(faces) == 0:
+            return None
+        best = faces[int(np.argmax(faces[:, 2] * faces[:, 3]))]
+        x, y, w, h = [int(v) for v in best[:4]]
+        return max(0, x), max(0, y), max(1, w), max(1, h)
+
+    def train_from_samples(self, samples: List[Tuple[int, np.ndarray]], persist: bool = True) -> int:
+        """从 (user_id, img_bgr) 列表提取并构建 SFace 归一化均值特征库，返回入库用户数。"""
+        self.reload_if_needed()
+        self.embeddings = {}
+        if not self.available:
+            self.ready = False
+            return 0
+
+        bank: Dict[int, List[np.ndarray]] = {}
+        for uid, img_bgr in samples:
+            faces = self.detect_raw(img_bgr)
+            if len(faces) > 0:
+                best = faces[int(np.argmax(faces[:, 2] * faces[:, 3]))]
+                aligned = self.sface.alignCrop(img_bgr, best)
+                feat = self.sface.feature(aligned)
+                bank.setdefault(uid, []).append(feat.flatten())
+
+        if bank:
+            save_dict = {}
+            for uid, feats in bank.items():
+                mean_vec = np.mean(np.vstack(feats), axis=0, keepdims=True).astype(np.float32)
+                norm = np.linalg.norm(mean_vec)
+                if norm > 1e-6:
+                    mean_vec /= norm
+                self.embeddings[uid] = mean_vec
+                save_dict[f"u{uid}"] = mean_vec
+            if persist:
+                SFACE_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+                np.savez(str(SFACE_DB_PATH), **save_dict)
+            self.ready = True
+        else:
+            self.ready = False
+            if persist:
+                SFACE_DB_PATH.unlink(missing_ok=True)
+        return len(self.embeddings)
+
+    def recognize(self, frame_bgr: np.ndarray, id_to_name: Dict[int, str], use_clahe: bool, face_cls) -> list:
+        img_in = apply_clahe_bgr(frame_bgr) if use_clahe else frame_bgr
+        faces = self.detect_raw(img_in)
+        results = []
+        fh, fw = img_in.shape[:2]
+        cosine_flag = getattr(cv2, "FaceRecognizerSF_FR_COSINE", 0)
+
+        for f in faces:
+            x = max(0, int(f[0]))
+            y = max(0, int(f[1]))
+            w = max(1, min(int(f[2]), fw - x))
+            h = max(1, min(int(f[3]), fh - y))
+            landmarks = f[4:14].reshape(5, 2).astype(np.float32)
+
+            res = face_cls(bbox=(x, y, w, h), landmarks=landmarks, raw_face=f)
+            if self.ready and len(self.embeddings) > 0:
+                aligned = self.sface.alignCrop(img_in, f)
+                feat = self.sface.feature(aligned)
+                best_uid, best_sim = None, -1.0
+                for uid, ref_vec in self.embeddings.items():
+                    sim = float(self.sface.match(feat, ref_vec, cosine_flag))
+                    if sim > best_sim:
+                        best_sim = sim
+                        best_uid = uid
+                res.score = best_sim
+                if best_uid is not None and best_sim >= SFACE_COSINE_THRESHOLD and best_uid in id_to_name:
+                    res.user_id = int(best_uid)
+                    res.name = id_to_name[best_uid]
+                    res.recognized = True
+                    res.score_text = f"sim={best_sim:.2f}"
+                else:
+                    res.name = "陌生人"
+                    res.score_text = f"sim={best_sim:.2f}"
+            else:
+                res.name = "未建库"
+                res.score_text = "请先录入"
+            results.append(res)
+        return results

@@ -1,0 +1,25 @@
+# Python 缓存与虚拟环境
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# 深度学习大体积模型与训练产物（通过 download_models.py / 在线训练重新生成）
+models/*.onnx
+models/*.onnx.part
+models/*.yml
+models/*.npz
+
+# 运行时个人隐私照片与考勤临时数据（不提交至 Git 仓库）
+data/faces/
+data/strangers/
+data/attendance.csv
+data/users.json
+data/report_shot_*.jpg
+
+# 系统与编辑器文件
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
