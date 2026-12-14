@@ -37,13 +37,20 @@ def download_file(url: str, dest: Path, min_bytes: int) -> bool:
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
+            ctype = (resp.headers.get("Content-Type") or "").lower()
+            if "text/html" in ctype or "application/json" in ctype:
+                print(f"    [警告] 响应类型为 {ctype}，疑似代理错误页，切换下一个源...")
+                return False
             total = int(resp.headers.get("Content-Length", "0") or "0")
             downloaded = 0
+            first_bytes = b""
             with tmp.open("wb") as f:
                 while True:
                     chunk = resp.read(65536)
                     if not chunk:
                         break
+                    if not first_bytes:
+                        first_bytes = chunk[:64]
                     f.write(chunk)
                     downloaded += len(chunk)
                     if total > 0:
@@ -51,6 +58,10 @@ def download_file(url: str, dest: Path, min_bytes: int) -> bool:
                         sys.stdout.write(f"\r    下载进度: {pct:5.1f}% ({downloaded / 1024 / 1024:.1f} / {total / 1024 / 1024:.1f} MB)")
                         sys.stdout.flush()
             print()
+        if first_bytes.lstrip().startswith((b"<", b"{")):
+            print("    [警告] 文件内容疑似 HTML/JSON 而非 ONNX 二进制，切换下一个源...")
+            tmp.unlink(missing_ok=True)
+            return False
         if tmp.stat().st_size < min_bytes:
             print(f"    [警告] 文件过小 ({tmp.stat().st_size} bytes)，疑似无效响应，切换下一个源...")
             tmp.unlink(missing_ok=True)

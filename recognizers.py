@@ -6,6 +6,7 @@ recognizers.py —— [公共调度层] 统一数据结构 FaceResult、用户�
     保证 6 人 Git 协作开发零冲突！
 """
 import json
+import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -40,8 +41,15 @@ class UserRegistry:
 
     def load(self):
         if self.json_path.exists():
-            raw = json.loads(self.json_path.read_text(encoding="utf-8"))
-            self.id_to_name = {int(k): v for k, v in raw.items()}
+            try:
+                raw = json.loads(self.json_path.read_text(encoding="utf-8"))
+                if isinstance(raw, dict):
+                    self.id_to_name = {int(k): str(v) for k, v in raw.items()}
+                else:
+                    self.id_to_name = {}
+            except Exception as exc:
+                print(f"[UserRegistry] 读取 users.json 失败，已重置为空列表: {exc}")
+                self.id_to_name = {}
         else:
             self.id_to_name = {}
 
@@ -52,15 +60,16 @@ class UserRegistry:
             encoding="utf-8",
         )
 
-    def get_or_create_id(self, name: str) -> int:
+    def get_or_create_id(self, name: str) -> Tuple[int, bool]:
+        """返回 (user_id, is_new)。"""
         clean = name.strip()
         for uid, uname in self.id_to_name.items():
             if uname == clean:
-                return uid
+                return uid, False
         new_id = max(self.id_to_name.keys(), default=0) + 1
         self.id_to_name[new_id] = clean
         self.save()
-        return new_id
+        return new_id, True
 
     def delete_user(self, uid: int):
         if uid in self.id_to_name:
@@ -68,9 +77,7 @@ class UserRegistry:
             self.save()
         user_dir = FACES_DIR / f"u{uid:03d}"
         if user_dir.exists():
-            for f in user_dir.glob("*"):
-                f.unlink(missing_ok=True)
-            user_dir.rmdir()
+            shutil.rmtree(user_dir, ignore_errors=True)
 
     def list_users(self) -> List[dict]:
         res = []
@@ -113,9 +120,15 @@ class DualFaceEngine:
         save_image_unicode(path, frame_bgr)
         return path
 
-    def train_from_samples(self, samples: List[Tuple[int, np.ndarray]], persist: bool = True) -> dict:
-        lbph_cnt = self.haar_engine.train_from_samples(samples, persist=persist)
-        sface_users = self.yunet_engine.train_from_samples(samples, persist=persist)
+    def train_from_samples(
+        self,
+        samples: List[Tuple[int, np.ndarray]],
+        persist: bool = True,
+        use_clahe_haar: bool = True,
+        use_clahe_yunet: bool = False,
+    ) -> dict:
+        lbph_cnt = self.haar_engine.train_from_samples(samples, persist=persist, use_clahe=use_clahe_haar)
+        sface_users = self.yunet_engine.train_from_samples(samples, persist=persist, use_clahe=use_clahe_yunet)
         return {
             "lbph_samples": lbph_cnt,
             "sface_users": sface_users,

@@ -60,17 +60,22 @@ class YuNetSFaceRecognizer:
         return self.yunet is not None and self.sface is not None
 
     def load_db(self):
-        self.embeddings = {}
+        new_embeddings: Dict[int, np.ndarray] = {}
         if SFACE_DB_PATH.exists():
             try:
-                data = np.load(str(SFACE_DB_PATH))
-                for key in data.files:
-                    uid = int(key.lstrip("u"))
-                    self.embeddings[uid] = data[key]
+                with np.load(str(SFACE_DB_PATH)) as data:
+                    for key in data.files:
+                        uid = int(key.lstrip("u"))
+                        new_embeddings[uid] = np.array(data[key], dtype=np.float32, copy=True)
+                self.embeddings = new_embeddings
                 self.ready = len(self.embeddings) > 0
             except Exception as exc:
                 print(f"[SFace DB] 加载失败: {exc}")
+                self.embeddings = {}
                 self.ready = False
+        else:
+            self.embeddings = {}
+            self.ready = False
 
     def detect_raw(self, img_bgr: np.ndarray) -> np.ndarray:
         if self.yunet is None:
@@ -84,45 +89,65 @@ class YuNetSFaceRecognizer:
             return np.empty((0, 15), dtype=np.float32)
         return faces
 
+    @staticmethod
+    def _clamp_bbox(face_row: np.ndarray, fw: int, fh: int) -> Tuple[int, int, int, int]:
+        x1 = max(0, min(fw - 1, int(face_row[0])))
+        y1 = max(0, min(fh - 1, int(face_row[1])))
+        x2 = max(x1 + 1, min(fw, int(face_row[0] + face_row[2])))
+        y2 = max(y1 + 1, min(fh, int(face_row[1] + face_row[3])))
+        return x1, y1, x2 - x1, y2 - y1
+
     def detect_largest(self, frame_bgr: np.ndarray) -> Optional[Tuple[int, int, int, int]]:
         faces = self.detect_raw(frame_bgr)
         if len(faces) == 0:
             return None
+        fh, fw = frame_bgr.shape[:2]
         best = faces[int(np.argmax(faces[:, 2] * faces[:, 3]))]
-        x, y, w, h = [int(v) for v in best[:4]]
-        return max(0, x), max(0, y), max(1, w), max(1, h)
+        return self._clamp_bbox(best, fw, fh)
 
-    def train_from_samples(self, samples: List[Tuple[int, np.ndarray]], persist: bool = True) -> int:
+    def train_from_samples(
+        self,
+        samples: List[Tuple[int, np.ndarray]],
+        persist: bool = True,
+        use_clahe: bool = False,
+    ) -> int:
         """从 (user_id, img_bgr) 列表提取并构建 SFace 归一化均值特征库，返回入库用户数。"""
         self.reload_if_needed()
-        self.embeddings = {}
         if not self.available:
+            self.embeddings = {}
             self.ready = False
             return 0
 
         bank: Dict[int, List[np.ndarray]] = {}
         for uid, img_bgr in samples:
-            faces = self.detect_raw(img_bgr)
+            img_in = apply_clahe_bgr(img_bgr) if use_clahe else img_bgr
+            faces = self.detect_raw(img_in)
             if len(faces) > 0:
                 best = faces[int(np.argmax(faces[:, 2] * faces[:, 3]))]
-                aligned = self.sface.alignCrop(img_bgr, best)
-                feat = self.sface.feature(aligned)
-                bank.setdefault(uid, []).append(feat.flatten())
+                aligned = self.sface.alignCrop(img_in, best)
+                feat = np.asarray(self.sface.feature(aligned), dtype=np.float32).flatten().copy()
+                norm = float(np.linalg.norm(feat))
+                if norm > 1e-6:
+                    feat /= norm
+                    bank.setdefault(uid, []).append(feat)
 
+        new_embeddings: Dict[int, np.ndarray] = {}
         if bank:
             save_dict = {}
             for uid, feats in bank.items():
                 mean_vec = np.mean(np.vstack(feats), axis=0, keepdims=True).astype(np.float32)
-                norm = np.linalg.norm(mean_vec)
+                norm = float(np.linalg.norm(mean_vec))
                 if norm > 1e-6:
                     mean_vec /= norm
-                self.embeddings[uid] = mean_vec
+                new_embeddings[uid] = mean_vec
                 save_dict[f"u{uid}"] = mean_vec
             if persist:
                 SFACE_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
                 np.savez(str(SFACE_DB_PATH), **save_dict)
+            self.embeddings = new_embeddings
             self.ready = True
         else:
+            self.embeddings = {}
             self.ready = False
             if persist:
                 SFACE_DB_PATH.unlink(missing_ok=True)
@@ -134,20 +159,18 @@ class YuNetSFaceRecognizer:
         results = []
         fh, fw = img_in.shape[:2]
         cosine_flag = getattr(cv2, "FaceRecognizerSF_FR_COSINE", 0)
+        embeddings_snapshot = dict(self.embeddings)
 
         for f in faces:
-            x = max(0, int(f[0]))
-            y = max(0, int(f[1]))
-            w = max(1, min(int(f[2]), fw - x))
-            h = max(1, min(int(f[3]), fh - y))
+            x, y, w, h = self._clamp_bbox(f, fw, fh)
             landmarks = f[4:14].reshape(5, 2).astype(np.float32)
 
             res = face_cls(bbox=(x, y, w, h), landmarks=landmarks, raw_face=f)
-            if self.ready and len(self.embeddings) > 0:
+            if self.ready and len(embeddings_snapshot) > 0 and len(id_to_name) > 0:
                 aligned = self.sface.alignCrop(img_in, f)
                 feat = self.sface.feature(aligned)
                 best_uid, best_sim = None, -1.0
-                for uid, ref_vec in self.embeddings.items():
+                for uid, ref_vec in embeddings_snapshot.items():
                     sim = float(self.sface.match(feat, ref_vec, cosine_flag))
                     if sim > best_sim:
                         best_sim = sim

@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 import cv2
 
-from config import FRAME_WIDTH, FRAME_HEIGHT
+from config import FRAME_WIDTH, FRAME_HEIGHT, TARGET_FPS
 
 try:
     from picamera2 import Picamera2
@@ -62,22 +62,36 @@ class AsyncCameraStream:
         if HAS_PICAMERA2:
             try:
                 self._picam2 = Picamera2()
-                cam_cfg = self._picam2.create_preview_configuration(
-                    main={"size": (self.width, self.height), "format": "RGB888"}
-                )
+                try:
+                    cam_cfg = self._picam2.create_preview_configuration(
+                        main={"size": (self.width, self.height), "format": "RGB888"},
+                        controls={"FrameRate": TARGET_FPS},
+                    )
+                except Exception:
+                    cam_cfg = self._picam2.create_preview_configuration(
+                        main={"size": (self.width, self.height), "format": "RGB888"}
+                    )
                 self._picam2.configure(cam_cfg)
                 self._picam2.start()
                 time.sleep(0.5)
                 self._backend = "Picamera2 (IMX219 CSI)"
             except Exception as exc:
                 print(f"[Camera] Picamera2 启动失败，尝试 OpenCV 回退: {exc}")
+                if self._picam2 is not None:
+                    try:
+                        self._picam2.close()
+                    except Exception:
+                        pass
                 self._picam2 = None
 
         if self._picam2 is None:
             self._cap = cv2.VideoCapture(0)
             self._cap.set(cv2.CAP_PROP_FRAME_WIDTH, self.width)
             self._cap.set(cv2.CAP_PROP_FRAME_HEIGHT, self.height)
+            self._cap.set(cv2.CAP_PROP_FPS, TARGET_FPS)
             if not self._cap.isOpened():
+                self._cap.release()
+                self._cap = None
                 raise RuntimeError("无法打开摄像头！请检查 CSI 排线或 config.txt 配置。")
             self._backend = "OpenCV VideoCapture(0)"
 
@@ -92,12 +106,17 @@ class AsyncCameraStream:
         t0 = time.perf_counter()
         while self._running:
             frame = None
-            if self._picam2 is not None:
-                frame = self._picam2.capture_array()
-            elif self._cap is not None:
-                ok, img = self._cap.read()
-                if ok:
-                    frame = img
+            try:
+                if self._picam2 is not None:
+                    frame = self._picam2.capture_array()
+                elif self._cap is not None:
+                    ok, img = self._cap.read()
+                    if ok:
+                        frame = img
+            except Exception as exc:
+                print(f"[Camera] 取帧异常: {exc}")
+                time.sleep(0.05)
+                continue
 
             if frame is not None:
                 if self.flip_h:
@@ -125,11 +144,21 @@ class AsyncCameraStream:
         self._running = False
         if self._thread is not None:
             self._thread.join(timeout=2.0)
+            self._thread = None
         if self._picam2 is not None:
             try:
                 self._picam2.stop()
             except Exception:
                 pass
+            try:
+                self._picam2.close()
+            except Exception:
+                pass
+            self._picam2 = None
         if self._cap is not None:
-            self._cap.release()
+            try:
+                self._cap.release()
+            except Exception:
+                pass
+            self._cap = None
         print("[Camera] 摄像头采集已安全释放。")
